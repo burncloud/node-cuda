@@ -15,6 +15,20 @@ on:
       - 'scripts/**'
       - 'ci/**'
       - '.github/workflows/**'
+      - '!scripts/cuda-compile-preflight-windows.ps1'
+      - '!scripts/fetch-cuda-redist-windows.py'
+      - '!scripts/private-windows-cuda-test-artifact.py'
+      - '!scripts/receive-private-windows-cuda-test.py'
+      - '!scripts/test-fetch-cuda-redist-windows.py'
+      - '!scripts/test-private-windows-cuda-test-artifact.py'
+      - '!scripts/test-verify-windows-cuda-link.py'
+      - '!scripts/test-windows-gpu-telemetry.ps1'
+      - '!scripts/test-windows-native-build-tools.ps1'
+      - '!scripts/verify-windows-cuda-link.py'
+      - '!scripts/windows-gpu-telemetry.ps1'
+      - '!scripts/windows-native-build-tools.ps1'
+      - '!.github/workflows/native-windows-cuda.yml'
+      - '!.github/workflows/linux-sm86-experimental.yml'
   pull_request:
     paths:
       - 'Cargo.toml'
@@ -23,6 +37,20 @@ on:
       - 'scripts/**'
       - 'ci/**'
       - '.github/workflows/**'
+      - '!scripts/cuda-compile-preflight-windows.ps1'
+      - '!scripts/fetch-cuda-redist-windows.py'
+      - '!scripts/private-windows-cuda-test-artifact.py'
+      - '!scripts/receive-private-windows-cuda-test.py'
+      - '!scripts/test-fetch-cuda-redist-windows.py'
+      - '!scripts/test-private-windows-cuda-test-artifact.py'
+      - '!scripts/test-verify-windows-cuda-link.py'
+      - '!scripts/test-windows-gpu-telemetry.ps1'
+      - '!scripts/test-windows-native-build-tools.ps1'
+      - '!scripts/verify-windows-cuda-link.py'
+      - '!scripts/windows-gpu-telemetry.ps1'
+      - '!scripts/windows-native-build-tools.ps1'
+      - '!.github/workflows/native-windows-cuda.yml'
+      - '!.github/workflows/linux-sm86-experimental.yml'
 permissions:
   contents: read
   actions: read
@@ -74,6 +102,9 @@ jobs:
           python3 scripts/test-verify-node-input.py
           python3 scripts/test-private-cuda-test-artifact.py
           python3 scripts/test-gpu-acceptance-parser.py
+          bash scripts/test-cuda-linux-profile.sh
+          bash scripts/test-isolated-gpu-test-config.sh
+          python3 scripts/test-ci-platform-routing.py
       - name: Select authorized one-time main recipient before compiling
         id: recipient
         env:

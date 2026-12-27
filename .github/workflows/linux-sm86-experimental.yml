@@ -1,0 +1,94 @@
+name: Experimental Linux SM86 compile preflight (no GPU)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'node-pin.json'
+      - 'scripts/cuda-compile-preflight.sh'
+      - 'scripts/cuda-linux-profile.sh'
+      - 'scripts/fetch-cuda-redist.py'
+      - 'scripts/test-cuda-linux-profile.sh'
+      - 'scripts/verify-node-input.py'
+      - 'scripts/test-verify-node-input.py'
+      - 'scripts/verify-uploaded-candidate.py'
+      - 'scripts/verify-release-candidate.py'
+      - 'scripts/verify-continuity-journal.py'
+      - 'scripts/test-runtime-resilience.py'
+      - 'scripts/verify-cpu-abi.py'
+      - '.github/workflows/linux-sm86-experimental.yml'
+  pull_request:
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'node-pin.json'
+      - 'scripts/cuda-compile-preflight.sh'
+      - 'scripts/cuda-linux-profile.sh'
+      - 'scripts/fetch-cuda-redist.py'
+      - 'scripts/test-cuda-linux-profile.sh'
+      - 'scripts/verify-node-input.py'
+      - 'scripts/test-verify-node-input.py'
+      - 'scripts/verify-uploaded-candidate.py'
+      - 'scripts/verify-release-candidate.py'
+      - 'scripts/verify-continuity-journal.py'
+      - 'scripts/test-runtime-resilience.py'
+      - 'scripts/verify-cpu-abi.py'
+      - '.github/workflows/linux-sm86-experimental.yml'
+permissions:
+  contents: read
+jobs:
+  linux-sm86-compile-link:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CMAKE_BUILD_PARALLEL_LEVEL: '2'
+      BURNCLOUD_CUDA_PREFLIGHT_PROFILE: experimental-sm86
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Resolve locked Node input
+        id: pin
+        run: |
+          set -euo pipefail
+          ref=$(python3 scripts/verify-node-input.py --print-ref)
+          [[ "$ref" =~ ^[0-9a-f]{40}$ ]]
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: burncloud/node
+          ref: ${{ steps.pin.outputs.ref }}
+          path: node-source
+          persist-credentials: false
+      - name: Verify exact Node source and offline evidence gates
+        run: |
+          python3 scripts/verify-node-input.py
+          python3 scripts/test-verify-node-input.py
+          bash scripts/test-cuda-linux-profile.sh
+          python3 scripts/test-gpu-acceptance-parser.py
+          python3 scripts/test-ci-platform-routing.py
+      - name: Install build-only prerequisites (no driver)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential binutils cmake clang libclang-dev openssl
+          rustup toolchain install 1.92.0 --profile minimal
+          rustup override set 1.92.0
+      - name: Fetch verified build-only toolkit
+        run: python3 scripts/fetch-cuda-redist.py --dest "$RUNNER_TEMP/burncloud-cuda13"
+      - name: Verify actual SM86 compile-link, not runtime
+        run: |
+          set -euo pipefail
+          BURNCLOUD_CUDA_ROOT="$RUNNER_TEMP/burncloud-cuda13" \
+            CARGO_TARGET_DIR="$RUNNER_TEMP/burncloud-cuda-target" \
+            bash scripts/cuda-compile-preflight.sh 2>&1 | tee "$RUNNER_TEMP/sm86-compile.log"
+          grep -F 'Linux CUDA build profile: experimental-sm86' "$RUNNER_TEMP/sm86-compile.log"
+          grep -F 'CMAKE_CUDA_ARCHITECTURES=86-real' "$RUNNER_TEMP/sm86-compile.log"
+          grep -E '^sm_86 native cubin count: [1-9][0-9]*$' "$RUNNER_TEMP/sm86-compile.log"
+          grep -F 'PASS actual CUDA compile/link profile=experimental-sm86' "$RUNNER_TEMP/sm86-compile.log"
+          test -x "$RUNNER_TEMP/burncloud-cuda-target/release/burncloud"
+          sha256sum "$RUNNER_TEMP/burncloud-cuda-target/release/burncloud"
+          echo 'Experimental SM86 compile only; no runtime or GPU support claim and no binary upload.'

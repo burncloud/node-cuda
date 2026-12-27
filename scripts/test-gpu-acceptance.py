@@ -25,6 +25,7 @@ import time
 CHAT_SHA = 'f535f83ec568d040f88ddc04a199fa6da90923bbb41d4dcaed02caa924d6ef57'
 EMBED_SHA = '797b70c4edf85907fe0a49eb85811256f65fa0f7bf52166b147fd16be2be4662'
 SUPPORTED_CC = ('8.9', '10.0', '10.3')
+EXPERIMENTAL_CC = '8.6'
 UUID = re.compile(r'GPU-[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}')
 
 
@@ -107,17 +108,20 @@ def smi(args):
     return p.stdout
 
 
-def device_info(uuid, expected_cc):
+def device_info(uuid, expected_cc, experimental_sm86=False):
     require(UUID.fullmatch(uuid),'explicit physical GPU UUID required (no wildcard or MIG device)')
-    require(expected_cc in SUPPORTED_CC,'unsupported acceptance compute capability')
+    require((expected_cc in SUPPORTED_CC and not experimental_sm86) or
+            (expected_cc == EXPERIMENTAL_CC and experimental_sm86 is True),
+            'unsupported acceptance compute capability or missing explicit experimental SM86 gate')
     raw=smi(['-i',uuid,'--query-gpu=uuid,index,name,compute_cap,driver_version,memory.total,mig.mode.current','--format=csv,noheader,nounits'])
     rows=list(csv.reader(io.StringIO(raw),skipinitialspace=True));require(len(rows)==1 and len(rows[0])==7,'ambiguous selected device metadata')
     got,index,name,cc,driver,memory,mig=(x.strip() for x in rows[0]);require(got==uuid and index.isdecimal() and cc==expected_cc and memory.isdecimal(),'wrong GPU UUID/compute capability or missing device metadata')
     # MIG prevents attributable pmon SM telemetry. Ada consumer devices
-    # may report MIG as unsupported; Blackwell must explicitly be disabled.
+    # may report MIG as unsupported, as may experimental SM86 consumer GPUs.
+    # Blackwell must explicitly be disabled.
     mig_value=mig.lower().strip('[]')
-    require(mig_value=='disabled' or (cc=='8.9' and mig_value in ('n/a','not supported')),
-            'MIG must be disabled or explicitly unsupported on Ada')
+    require(mig_value=='disabled' or (cc in ('8.9', EXPERIMENTAL_CC) and mig_value in ('n/a','not supported')),
+            'MIG must be disabled or explicitly unsupported on selected consumer GPU')
     return {'device_uuid_sha256':hashlib.sha256(uuid.encode()).hexdigest(), 'index':int(index), 'name':name, 'compute_capability':cc,'driver_version':driver,'memory_total_mib':int(memory),'mig_mode':mig}
 
 
@@ -233,7 +237,8 @@ def main():
     for key in ('binary','chat','embed','report'):
         p.add_argument('--'+key,type=Path,required=True)
     p.add_argument('--binary-sha256',required=True);p.add_argument('--source-sha',required=True);p.add_argument('--node-source-sha',required=True);p.add_argument('--node-tree-sha',required=True);p.add_argument('--gpu-uuid',required=True)
-    p.add_argument('--expected-cc',required=True,choices=SUPPORTED_CC)
+    p.add_argument('--expected-cc',required=True,choices=(*SUPPORTED_CC, EXPERIMENTAL_CC))
+    p.add_argument('--experimental-sm86',action='store_true',help='Explicit isolated Linux SM86 proof only, not product support')
     p.add_argument('--seconds',type=int,default=8);p.add_argument('--authorized-nonproduction',action='store_true',required=True)
     args=p.parse_args()
     require(sys.platform.startswith('linux') and args.authorized_nonproduction and 5<=args.seconds<=60,'authorized isolated Linux and bounded 5–60s warm samples required')
@@ -243,7 +248,7 @@ def main():
     require(all(re.fullmatch(r"[0-9a-f]{40}",x) for x in (args.node_source_sha,args.node_tree_sha)), "independent Node source/tree SHA required")
     cpu_or_gpu_preflight(args.binary,args.binary_sha256,args.source_sha)
     require(sha(args.chat)==CHAT_SHA and sha(args.embed)==EMBED_SHA,'fixed fixture digest mismatch')
-    device=device_info(args.gpu_uuid,args.expected_cc)
+    device=device_info(args.gpu_uuid,args.expected_cc,args.experimental_sm86)
     server_class=runpy.run_path(str(Path(__file__).with_name('test-runtime-resilience.py')))['Server']
     results=[];phase='initial';reason=None
     try:
@@ -262,7 +267,7 @@ def main():
         reason='unexpected test error: '+type(exc).__name__
     outcome='pass' if reason is None else 'inconclusive'
     report={'result':outcome,'scope':'actual selected physical NVIDIA GPU; independent num_gpu=0 vs explicit positive, pinned same ELF; not other devices, multi-GPU, WAN or SLA',
-            'source_sha':args.source_sha,'node_source_sha':args.node_source_sha,'node_source_tree':args.node_tree_sha,'binary_sha256':args.binary_sha256,'device':device,'captured_at':datetime.now(timezone.utc).isoformat(),'arms':results}
+            'source_sha':args.source_sha,'node_source_sha':args.node_source_sha,'node_source_tree':args.node_tree_sha,'binary_sha256':args.binary_sha256,'device':device,'captured_at':datetime.now(timezone.utc).isoformat(),'experimental_sm86':args.experimental_sm86,'arms':results}
     if reason is not None:report.update(failed_phase=phase,reason=reason)
     with args.report.open('x',encoding='utf-8') as f:json.dump(report,f,indent=2);f.write('\n')
     print(json.dumps({'result':outcome,'device':device,'source_sha':args.source_sha,'node_source_sha':args.node_source_sha,'node_source_tree':args.node_tree_sha,'binary_sha256':args.binary_sha256,'arms':[r['label'] for r in results],'reason':reason},indent=2))
