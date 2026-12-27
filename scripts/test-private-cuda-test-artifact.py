@@ -106,6 +106,11 @@ class TestPrivate(unittest.TestCase):
             log.write_text("\n".join(lines)+"\n")
             with patch.object(STAGE["subprocess"],"check_output",return_value="x.sm_89.cubin"):
                 with self.assertRaises(ValueError):STAGE["validate_compile"](log,p,p/"synthetic",source,evidence)
+            # An intentionally experimental single-SM86 build cannot enter
+            # standard three-architecture private transport as a passing binary.
+            log.write_text("\n".join(x.replace("89-real;100-real;103-real","86-real") for x in lines)+"\n")
+            with patch.object(STAGE["subprocess"],"check_output",return_value="x.sm_86.cubin"):
+                with self.assertRaises(ValueError):STAGE["validate_compile"](log,p,p/"synthetic",source,evidence)
     def test_one_time_main_push_recipient_selection(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)

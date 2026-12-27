@@ -18,7 +18,21 @@ on:
       - 'node-pin.json'
       - 'scripts/**'
       - 'ci/**'
+      - '!ci/private-cuda-request.json'
+      - '!ci/private-cuda-recipient.pem'
       - '.github/workflows/**'
+      - '!scripts/cuda-compile-preflight.sh'
+      - '!scripts/cuda-linux-profile.sh'
+      - '!scripts/fetch-cuda-redist.py'
+      - '!scripts/test-cuda-linux-profile.sh'
+      - '!scripts/isolated-gpu-test-config.sh'
+      - '!scripts/run-isolated-gpu-source-test.sh'
+      - '!scripts/test-isolated-gpu-test-config.sh'
+      - '!scripts/test-gpu-acceptance.py'
+      - '!scripts/test-gpu-acceptance-parser.py'
+      - '!scripts/test-private-cuda-test-artifact.py'
+      - '!.github/workflows/cuda-compile.yml'
+      - '!.github/workflows/linux-sm86-experimental.yml'
   pull_request:
     paths:
       - 'Cargo.toml'
@@ -26,7 +40,21 @@ on:
       - 'node-pin.json'
       - 'scripts/**'
       - 'ci/**'
+      - '!ci/private-cuda-request.json'
+      - '!ci/private-cuda-recipient.pem'
       - '.github/workflows/**'
+      - '!scripts/cuda-compile-preflight.sh'
+      - '!scripts/cuda-linux-profile.sh'
+      - '!scripts/fetch-cuda-redist.py'
+      - '!scripts/test-cuda-linux-profile.sh'
+      - '!scripts/isolated-gpu-test-config.sh'
+      - '!scripts/run-isolated-gpu-source-test.sh'
+      - '!scripts/test-isolated-gpu-test-config.sh'
+      - '!scripts/test-gpu-acceptance.py'
+      - '!scripts/test-gpu-acceptance-parser.py'
+      - '!scripts/test-private-cuda-test-artifact.py'
+      - '!.github/workflows/cuda-compile.yml'
+      - '!.github/workflows/linux-sm86-experimental.yml'
 permissions:
   contents: read
   actions: read
@@ -79,6 +107,7 @@ jobs:
           rustup override set 1.92.0
           if ($LASTEXITCODE -ne 0) { throw 'rustup override failed' }
           python scripts/test-verify-node-input.py
+          python scripts/test-ci-platform-routing.py
           if ($LASTEXITCODE -ne 0) { throw 'Node input offline controls failed' }
           python scripts/test-fetch-cuda-redist-windows.py
           if ($LASTEXITCODE -ne 0) { throw 'offline guards failed' }

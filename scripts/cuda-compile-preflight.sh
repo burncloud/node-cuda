@@ -3,6 +3,10 @@
 set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$root"
+# shellcheck source=scripts/cuda-linux-profile.sh
+source "$root/scripts/cuda-linux-profile.sh"
+profile="${BURNCLOUD_CUDA_PREFLIGHT_PROFILE:-standard}"
+select_linux_cuda_profile "$profile"
 node_input=$(python3 scripts/verify-node-input.py)
 printf 'PINNED NODE INPUT %s\n' "$node_input"
 : "${BURNCLOUD_CUDA_ROOT:?point to the verified CUDA 13.0.2 build-only toolkit}"
@@ -32,7 +36,7 @@ export CMAKE_CUDA_COMPILER="$cuda_root/bin/nvcc"
 export CMAKE_CUDA_HOST_COMPILER="$(command -v g++)"
 # Emit real native cubins for Ada (RTX 4090) and both data-center Blackwell
 # targets, not GPU auto-detection or generic PTX-only compilation.
-export CMAKE_CUDA_ARCHITECTURES='89-real;100-real;103-real'
+export CMAKE_CUDA_ARCHITECTURES="$CUDA_PREFLIGHT_ARCHITECTURES"
 export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-2}"
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target/cuda-compile}"
@@ -43,15 +47,16 @@ export GGML_NATIVE=OFF
     exit 1
 }
 printf 'COMPILE/LINK ONLY source=%s architecture targets=%s\n' "$(git rev-parse HEAD)" "$CMAKE_CUDA_ARCHITECTURES"
+printf 'Linux CUDA build profile: %s\n' "$profile"
 nvcc --version
 gpu_codes=$(nvcc --list-gpu-code)
-for arch in sm_89 sm_100 sm_103; do
+for arch in "${CUDA_PREFLIGHT_CODES[@]}"; do
     grep -Fx "$arch" <<<"$gpu_codes"
 done
 df -h "$cuda_root" "$root"
 cargo build --locked --release --features cuda
 binary="$CARGO_TARGET_DIR/release/burncloud"
-python3 - "$CARGO_TARGET_DIR" "$CMAKE_CUDA_COMPILER" "$CUDA_LIBRARY_PATH" <<'PY'
+python3 - "$CARGO_TARGET_DIR" "$CMAKE_CUDA_COMPILER" "$CUDA_LIBRARY_PATH" "$CMAKE_CUDA_ARCHITECTURES" <<'PY'
 from pathlib import Path
 import sys
 caches = list(Path(sys.argv[1]).glob("release/build/llama-cpp-sys-*/out/build/CMakeCache.txt"))
@@ -71,7 +76,7 @@ for line in caches[0].read_text().splitlines():
     actual[key] = rest.split("=", 1)[1]
 assert actual.get("GGML_CUDA") == "ON", actual.get("GGML_CUDA")
 assert actual.get("GGML_NATIVE") == "OFF", actual.get("GGML_NATIVE")
-assert actual.get("CMAKE_CUDA_ARCHITECTURES") == "89-real;100-real;103-real", actual.get("CMAKE_CUDA_ARCHITECTURES")
+assert actual.get("CMAKE_CUDA_ARCHITECTURES") == sys.argv[4], actual.get("CMAKE_CUDA_ARCHITECTURES")
 assert Path(actual["CMAKE_CUDA_COMPILER"]).resolve() == Path(sys.argv[2]).resolve()
 for key in ("GGML_CUDA", "GGML_NATIVE", "CMAKE_CUDA_ARCHITECTURES", "CMAKE_CUDA_COMPILER"):
     print(f"{key}={actual[key]}")
@@ -87,7 +92,7 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 "$cuda_root/bin/cuobjdump" --list-elf "$binary" > "$tmp/cubins"
-for arch in sm_89 sm_100 sm_103; do
+for arch in "${CUDA_PREFLIGHT_CODES[@]}"; do
     count=$(grep -c "$arch.cubin" "$tmp/cubins")
     printf '%s native cubin count: %s\n' "$arch" "$count"
     (( count > 0 ))
@@ -101,4 +106,7 @@ if bash "$root/node-source/scripts/package-linux.sh" "$binary" "$tmp/cpu-package
 fi
 grep -F 'not a standalone CPU dependency set' "$tmp/package.log"
 [[ ! -e "$tmp/cpu-package" ]]
-echo 'PASS actual CUDA compile/link, all three native cubins, CPU-package refusal; GPU runtime NOT TESTED, no GPU artifact published.'
+printf 'PASS actual CUDA compile/link profile=%s, requested native cubins, CPU-package refusal; GPU runtime NOT TESTED, no GPU artifact published.\n' "$profile"
+if [[ "$profile" = standard ]]; then
+    echo 'PASS actual CUDA compile/link, all three native cubins, CPU-package refusal; GPU runtime NOT TESTED, no GPU artifact published.'
+fi

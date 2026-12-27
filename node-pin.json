@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "repository": "burncloud/node",
-  "commit": "2796d9075a3fd0a022384a40b611afacb48ed7cf",
-  "tree": "5645f954092967074cbc958d972d8816ea6a5874",
-  "cargo_toml_sha256": "f520b07ca9a6d0db375c2a81c07220e969c8ccc7208885446e5bf66c5c91fa65",
+  "commit": "77a0f41b28a84427fe191cfb09230aa64890d5e7",
+  "tree": "88d51e291f8686a21ce25d218ea3d69d7ed63d0b",
+  "cargo_toml_sha256": "d8340dca9d9b3e16494bee7167149b372cbe98b9b75c29926f19592270528d11",
   "cargo_lock_sha256": "94edc33b6bf56c56461788d94eeb59b52cd035986fe126fd8a4fce93a92d8ee1",
   "shared_inputs": {
     "THIRD-PARTY-NOTICES.txt": "711a2bd9b1db996a510f585396635d3615b75456b14b7b368818fee5d9a6b001",
