@@ -10,6 +10,10 @@ select_linux_cuda_profile() {
         CUDA_PREFLIGHT_ARCHITECTURES='86-real'
         CUDA_PREFLIGHT_CODES=(sm_86)
         ;;
+      experimental-sm120)
+        CUDA_PREFLIGHT_ARCHITECTURES='120-real'
+        CUDA_PREFLIGHT_CODES=(sm_120)
+        ;;
       *) echo 'Unsupported Linux CUDA preflight profile' >&2; return 2 ;;
     esac
 }
