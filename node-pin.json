@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "repository": "burncloud/node",
+  "commit": "2796d9075a3fd0a022384a40b611afacb48ed7cf",
+  "tree": "5645f954092967074cbc958d972d8816ea6a5874",
+  "cargo_toml_sha256": "f520b07ca9a6d0db375c2a81c07220e969c8ccc7208885446e5bf66c5c91fa65",
+  "cargo_lock_sha256": "94edc33b6bf56c56461788d94eeb59b52cd035986fe126fd8a4fce93a92d8ee1",
+  "shared_inputs": {
+    "THIRD-PARTY-NOTICES.txt": "711a2bd9b1db996a510f585396635d3615b75456b14b7b368818fee5d9a6b001",
+    "WINDOWS-THIRD-PARTY-NOTICES.txt": "ec290470e0612749de112c9c73f5955c3165a0e28b1d381e149838c30c5e328b",
+    "scripts/verify-uploaded-candidate.py": "e888087917926e34fae7c5fb08555c333f59849c6e4d76310c0155177cb3aa3c",
+    "scripts/verify-release-candidate.py": "adce5d94c6c8fdbeace30ac96354afdbfa017a2d6ff5153b97c561180611b622",
+    "scripts/test-runtime-resilience.py": "daf2cea39336d9f955fc2c096b7c88ec7ab226ef00d4dbc55c1e8cfe0153ade9",
+    "scripts/verify-continuity-journal.py": "8f6546eebaa03ea88e60befc96e18b611df233f6cc4365d842906330a78ba2c5",
+    "scripts/verify-cpu-abi.py": "433128840b47a9be9489f092f971d35943e18e4da6d93d9a1d9ace210e8d06f5"
+  }
+}
