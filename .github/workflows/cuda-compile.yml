@@ -1,0 +1,150 @@
+name: CUDA compile preflight (no GPU)
+on:
+  workflow_dispatch:
+    inputs:
+      recipient_certificate_b64:
+        description: Optional test recipient public X.509 certificate (base64 PEM); never a private key
+        required: false
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'node-pin.json'
+      - 'scripts/**'
+      - 'ci/**'
+      - '.github/workflows/**'
+  pull_request:
+    paths:
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'node-pin.json'
+      - 'scripts/**'
+      - 'ci/**'
+      - '.github/workflows/**'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  blackwell-compile-link:
+    # Standard public-repository CPU runner; no paid GPU/larger runner.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CMAKE_BUILD_PARALLEL_LEVEL: '2'
+    steps:
+      - name: Preserve exact source bytes on the isolated runner
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Resolve locked Node input
+        id: pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref=$(python scripts/verify-node-input.py --print-ref)
+          [[ "$ref" =~ ^[0-9a-f]{40}$ ]]
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: burncloud/node
+          ref: ${{ steps.pin.outputs.ref }}
+          path: node-source
+          persist-credentials: false
+      - name: Verify exact Node commit, tree, lock and CUDA overlay
+        shell: bash
+        run: python scripts/verify-node-input.py
+      - name: Install build-only prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential binutils cmake clang libclang-dev openssl
+          rustup toolchain install 1.92.0 --profile minimal
+          rustup override set 1.92.0
+          rustc --version
+          cmake --version
+          g++ --version
+          df -h .
+      - name: Verify private transport tests without CUDA or credentials
+        run: |
+          python3 scripts/test-verify-node-input.py
+          python3 scripts/test-private-cuda-test-artifact.py
+          python3 scripts/test-gpu-acceptance-parser.py
+      - name: Select authorized one-time main recipient before compiling
+        id: recipient
+        env:
+          RECIPIENT_CERT_B64: ${{ inputs.recipient_certificate_b64 }}
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+        run: |
+          python3 -c 'import runpy; runpy.run_path("scripts/private-cuda-test-artifact.py")["select_main_certificate"]()' --output "$GITHUB_OUTPUT"
+      - name: Fetch digest-verified NVIDIA redistributable build components
+        run: |
+          python3 scripts/fetch-cuda-redist.py --dest "$RUNNER_TEMP/burncloud-cuda13"
+      - name: Compile and link actual SM89/SM100/SM103 CUDA candidate, no execution
+        run: |
+          set -euo pipefail
+          BURNCLOUD_CUDA_ROOT="$RUNNER_TEMP/burncloud-cuda13" \
+            CARGO_TARGET_DIR="$RUNNER_TEMP/burncloud-cuda-target" \
+            bash scripts/cuda-compile-preflight.sh 2>&1 | tee "$RUNNER_TEMP/cuda-compile.log"
+      - name: Measure disposable CUDA package without publishing (no recipient)
+        if: steps.recipient.outputs.enabled != 'true'
+        run: |
+          python3 scripts/private-cuda-test-artifact.py --measure-only \
+            --binary "$RUNNER_TEMP/burncloud-cuda-target/release/burncloud" \
+            --toolkit "$RUNNER_TEMP/burncloud-cuda13" --build-log "$RUNNER_TEMP/cuda-compile.log" --out "$RUNNER_TEMP/private-cuda-measurement"
+          test ! -e "$RUNNER_TEMP/private-cuda-measurement"
+      - name: Stage encrypted internal CUDA test payload (no plaintext upload)
+        id: stage
+        if: steps.recipient.outputs.enabled == 'true'
+        env:
+          RECIPIENT_CERT_B64: ${{ steps.recipient.outputs.certificate }}
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+        run: |
+          python3 scripts/private-cuda-test-artifact.py \
+            --binary "$RUNNER_TEMP/burncloud-cuda-target/release/burncloud" \
+            --toolkit "$RUNNER_TEMP/burncloud-cuda13" --build-log "$RUNNER_TEMP/cuda-compile.log" --out "$RUNNER_TEMP/private-cuda-transport"
+          if test -f "$RUNNER_TEMP/private-cuda-transport/part-02/transport.json"; then
+            echo "part2=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "part2=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.recipient.outputs.enabled == 'true'
+        id: encrypted_upload_one
+        with:
+          name: burncloud-node-cuda-private-test-part-01
+          path: |
+            ${{ runner.temp }}/private-cuda-transport/part-01/candidate.cms.part-01
+            ${{ runner.temp }}/private-cuda-transport/part-01/transport.json
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        if: steps.recipient.outputs.enabled == 'true' && steps.stage.outputs.part2 == 'true'
+        id: encrypted_upload_two
+        with:
+          name: burncloud-node-cuda-private-test-part-02
+          path: |
+            ${{ runner.temp }}/private-cuda-transport/part-02/candidate.cms.part-02
+            ${{ runner.temp }}/private-cuda-transport/part-02/transport.json
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+      - name: Exact-ID raw ciphertext part 1 readback
+        if: steps.recipient.outputs.enabled == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.encrypted_upload_one.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.encrypted_upload_one.outputs.artifact-digest }}
+        run: python3 scripts/verify-private-cuda-upload.py --dist "$RUNNER_TEMP/private-cuda-transport" --slot 1
+      - name: Exact-ID raw ciphertext part 2 readback
+        if: steps.recipient.outputs.enabled == 'true' && steps.stage.outputs.part2 == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.encrypted_upload_two.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.encrypted_upload_two.outputs.artifact-digest }}
+        run: python3 scripts/verify-private-cuda-upload.py --dist "$RUNNER_TEMP/private-cuda-transport" --slot 2
