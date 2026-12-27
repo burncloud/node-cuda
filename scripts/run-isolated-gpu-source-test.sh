@@ -19,10 +19,7 @@ IFS=',' read -r uuid name cc memory <<<"${gpus[0]}"
 uuid=$(printf '%s' "$uuid" | tr -d '[:space:]'); cc=$(printf '%s' "$cc" | tr -d '[:space:]')
 memory=$(printf '%s' "$memory" | tr -d '[:space:]')
 [[ "$uuid" =~ ^GPU-[0-9a-fA-F-]{36}$ && "$cc" = "$GPU_TEST_CC" && "$memory" =~ ^[0-9]+$ ]] || exit 2
-case "$BURNCLOUD_TEST_GPU" in
-  rtx4090) [[ "$name" = *'RTX 4090'* ]] && (( memory >= 23000 && memory <= 26000 )) ;;
-  rtx3080-experimental) [[ "$name" = *'RTX 3080'* ]] && (( memory >= 9000 && memory <= 13000 )) ;;
-esac || { echo 'GPU name or intended memory class differs' >&2; exit 2; }
+gpu_test_device_matches "$BURNCLOUD_TEST_GPU" "$name" "$memory" || { echo 'GPU name or intended memory class differs' >&2; exit 2; }
 nvidia-smi | grep -Eq 'CUDA Version: 1[3-9]\.'
 (( $(nproc) >= 4 )) || exit 2
 root=$(mktemp -d /tmp/burncloud-gpu-source-XXXXXXXX)

@@ -25,6 +25,19 @@ validate_gpu_test_config() {
     case "${BURNCLOUD_TEST_GPU:-}" in
       rtx4090) GPU_TEST_CC=8.9; GPU_TEST_PROFILE=standard; GPU_TEST_EXPERIMENT=() ;;
       rtx3080-experimental) GPU_TEST_CC=8.6; GPU_TEST_PROFILE=experimental-sm86; GPU_TEST_EXPERIMENT=(--experimental-sm86) ;;
+      rtx5090-experimental) GPU_TEST_CC=12.0; GPU_TEST_PROFILE=experimental-sm120; GPU_TEST_EXPERIMENT=(--experimental-sm120) ;;
+      *) return 2 ;;
+    esac
+}
+
+# Called only after exact UUID and compute capability checks. Closed model list.
+gpu_test_device_matches() {
+    local profile="$1" name="$2" memory="$3"
+    [[ "$memory" =~ ^[0-9]{1,6}$ ]] || return 2
+    case "$profile" in
+      rtx4090) [[ "$name" = *'RTX 4090'* ]] && (( 10#$memory >= 23000 && 10#$memory <= 26000 )) ;;
+      rtx3080-experimental) [[ "$name" = *'RTX 3080'* ]] && (( 10#$memory >= 9000 && 10#$memory <= 13000 )) ;;
+      rtx5090-experimental) [[ "$name" =~ ^[[:space:]]*(NVIDIA[[:space:]]+)?GeForce[[:space:]]+RTX[[:space:]]+5090[[:space:]]*$ ]] && (( 10#$memory >= 30000 && 10#$memory <= 35000 )) ;;
       *) return 2 ;;
     esac
 }
