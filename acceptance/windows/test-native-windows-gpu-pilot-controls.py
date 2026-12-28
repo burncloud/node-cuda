@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Offline harness controls; never execute a Windows candidate."""
 import os
+from datetime import datetime, timezone
+import hashlib
 from pathlib import Path
 import runpy
 import sys
@@ -76,6 +78,56 @@ class Controls(unittest.TestCase):
                 modules.append(modules[0].copy())
                 with self.assertRaisesRegex(ValueError,'duplicate'):
                     H['verify_modules']({'modules':modules},runtime,windows)
+
+R = runpy.run_path(str(Path(__file__).with_name('windows-recipient-preflight.py')))
+
+class PublicRecipientControls(unittest.TestCase):
+    def test_expiry_and_not_yet_valid_fail_closed(self):
+        now=datetime(2026,12,29,0,0,tzinfo=timezone.utc)
+        good="notBefore=Dec 28 23:00:00 2026 GMT\nnotAfter=Dec 30 00:00:00 2026 GMT\n"
+        self.assertEqual(R['verify_validity'](good,now,21600)[1].day,30)
+        for bad in (good.replace('Dec 30 00:00:00','Dec 28 23:30:00'),
+                    good.replace('Dec 30 00:00:00','Dec 29 02:00:00'),
+                    good.replace('Dec 28 23:00:00','Dec 29 01:00:00'),
+                    good.replace(' GMT',' local'),good+'notAfter=Dec 31 00:00:00 2026 GMT\n'):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                R['verify_validity'](bad,now,7200)
+        for window in (0,7199,True,8*86400):
+            with self.assertRaises(ValueError):R['verify_validity'](good,now,window)
+    def test_public_only_fingerprint_and_rsa_gate(self):
+        now=datetime(2026,12,29,0,0,tzinfo=timezone.utc)
+        dates=b'notBefore=Dec 28 23:00:00 2026 GMT\nnotAfter=Dec 30 00:00:00 2026 GMT\n'
+        details=b'Public Key Algorithm: rsaEncryption\nPublic-Key: (3072 bit)\n'
+        raw=b'-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----\n'
+        der=b'synthetic DER';fp=hashlib.sha256(der).hexdigest()
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);public=root/'public.pem';public.write_bytes(raw)
+            tool=root/'mock-openssl';tool.write_bytes(b'mock only')
+            g=R['readiness'].__globals__
+            with patch.object(g['subprocess'],'check_output',side_effect=[der,details,dates]) as m:
+                report=R['readiness'](tool,public,fp,21600,now)
+                self.assertEqual(report['result'],'public-recipient-ready')
+                self.assertEqual(report['recipient_certificate_sha256'],fp)
+                self.assertNotIn(str(public),str(report))
+                self.assertEqual(m.call_count,3)
+                for call in m.call_args_list:
+                    self.assertEqual(call.args[0][1],'x509')
+                    self.assertEqual(call.kwargs['input'],raw)
+                    self.assertNotIn('-inkey',call.args[0])
+            with patch.object(g['subprocess'],'check_output',return_value=der) as m:
+                with self.assertRaisesRegex(ValueError,'fingerprint mismatch'):
+                    R['readiness'](tool,public,'a'*64,21600,now)
+                self.assertEqual(m.call_count,1)
+            with patch.object(g['subprocess'],'check_output',side_effect=[der,details.replace(b'3072',b'2048')]):
+                with self.assertRaisesRegex(ValueError,'RSA 3072'):
+                    R['readiness'](tool,public,fp,21600,now)
+            # Non-public forms are rejected before invoking OpenSSL; no real key is created/read.
+            for invalid in (b'not a public certificate',raw+raw,b'-----BEGIN PRIVATE KEY-----\nfake\n-----END PRIVATE KEY-----\n'):
+                public.write_bytes(invalid)
+                with patch.object(g['subprocess'],'check_output') as m:
+                    with self.assertRaisesRegex(ValueError,'public PEM'):
+                        R['readiness'](tool,public,fp,21600,now)
+                    m.assert_not_called()
 
 if __name__=='__main__':
     unittest.main(verbosity=2)
