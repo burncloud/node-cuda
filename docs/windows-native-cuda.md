@@ -51,3 +51,24 @@ References: [NVIDIA CUDA 13.0.2 Windows installation](https://docs.nvidia.com/cu
 [GitHub Windows Server 2022 runner inventory](https://github.com/actions/runner-images/blob/main/images/windows/Windows2022-Readme.md),
 [NVIDIA nvidia-smi](https://docs.nvidia.com/deploy/nvidia-smi/index.html),
 [Microsoft developer PowerShell](https://learn.microsoft.com/en-us/visualstudio/ide/reference/command-prompt-powershell).
+
+## Offline acceptance controls
+
+The native GPU acceptance harness and its mocked controls live in
+`acceptance/windows/`, separate from the CUDA compiler workflows. Changes
+there run the lightweight Linux and native Windows acceptance-controls workflow
+without a CUDA rebuild. The workflow verifies only synthetic controls and mocked
+WDDM observations; it neither runs the candidate nor proves GPU inference.
+
+On an explicitly authorized isolated native Windows test device, the physical
+pilot requires an independently provenance-verified executable, pinned runtime
+DLLs already available under their license terms, and the exact local GGUF
+fixtures. The harness validates the candidate hashes, selected physical NVIDIA
+UUID and SM86 compute capability, and compares CPU controls with GPU arms for
+both text and embedding inference. Run it using the documented CLI options
+(`--help`); supply local paths and verified SHA-256/source values rather than
+putting private key material or credentials into a command or report. No WSL,
+driver installation, external downloads, or global environment changes. A fresh
+report is required and a failed/inconclusive observation does not count as a
+pass. Dedicated memory and compute observations must be strictly newer than
+the pre-load baseline and attributable to the same selected process and adapter.
