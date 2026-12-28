@@ -72,3 +72,29 @@ driver installation, external downloads, or global environment changes. A fresh
 report is required and a failed/inconclusive observation does not count as a
 pass. Dedicated memory and compute observations must be strictly newer than
 the pre-load baseline and attributable to the same selected process and adapter.
+
+### Public recipient readiness before building an encrypted pilot
+
+An encrypted artifact can arrive intact and still be unusable when its recipient
+certificate has expired. To prevent wasting a native build or transfer, the test
+owner can run the public-only readiness helper **before** authorizing an exact
+one-off compile and again before using the resulting package. Provide an explicit
+installed OpenSSL executable, one public PEM certificate (never a key), and the
+independently confirmed SHA-256 fingerprint of the certificate's DER bytes:
+
+```powershell
+python acceptance/windows/windows-recipient-preflight.py --openssl "C:\Path\To\openssl.exe" --public-certificate "C:\Test\recipient-public.pem" --recipient-sha256 "REPLACE_WITH_EXACT_64_HEX_SHA256" --minimum-remaining-seconds 21600
+```
+
+The default six-hour window is a conservative preparation/transfer budget. It
+can be set between two hours and seven days, based on the planned test window.
+An expired or not-yet-valid certificate, short remaining lifetime, malformed
+public PEM, mismatched fingerprint or weak RSA key fails closed. The helper
+outputs only public fingerprint, validity dates and readiness scope; it does not
+read or export a private key, decrypt an artifact, run GPU inference, start CI,
+change the machine, or upload any bytes. A ready public certificate does not
+prove access to the corresponding private key, correct ownership, successful
+transport, or GPU acceptance. The owner must retain key control and separately
+follow the documented authorized local receive/pilot workflow. Do not reuse
+expired material or bypass the requirement for an independently confirmed
+recipient.
