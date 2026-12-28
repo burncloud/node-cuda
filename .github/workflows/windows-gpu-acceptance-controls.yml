@@ -1,0 +1,59 @@
+name: Native Windows GPU acceptance controls (no GPU)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'acceptance/windows/**'
+      - 'scripts/test-runtime-resilience.py'
+      - 'scripts/test-gpu-acceptance.py'
+      - 'scripts/windows-gpu-telemetry.ps1'
+      - 'scripts/test-windows-gpu-telemetry.ps1'
+      - 'scripts/test-ci-platform-routing.py'
+      - '.github/workflows/cuda-compile.yml'
+      - '.github/workflows/native-windows-cuda.yml'
+      - '.github/workflows/linux-sm86-experimental.yml'
+      - '.github/workflows/windows-gpu-acceptance-controls.yml'
+  pull_request:
+    paths:
+      - 'acceptance/windows/**'
+      - 'scripts/test-runtime-resilience.py'
+      - 'scripts/test-gpu-acceptance.py'
+      - 'scripts/windows-gpu-telemetry.ps1'
+      - 'scripts/test-windows-gpu-telemetry.ps1'
+      - 'scripts/test-ci-platform-routing.py'
+      - '.github/workflows/cuda-compile.yml'
+      - '.github/workflows/native-windows-cuda.yml'
+      - '.github/workflows/linux-sm86-experimental.yml'
+      - '.github/workflows/windows-gpu-acceptance-controls.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify offline acceptance controls (no driver or candidate execution)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python acceptance/windows/test-windows-gpu-evidence.py
+          python acceptance/windows/test-windows-gpu-identity.py
+          python acceptance/windows/test-native-windows-gpu-pilot-controls.py
+          python scripts/test-ci-platform-routing.py
+      - name: Native mocked WDDM observation controls
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & ./scripts/test-windows-gpu-telemetry.ps1

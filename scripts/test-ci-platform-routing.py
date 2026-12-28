@@ -29,6 +29,9 @@ def matches(patterns, path):
 def route(path):
     return tuple(matches(paths(name),path) for name in NAMES)
 
+def controls(path):
+    return matches(paths("windows-gpu-acceptance-controls.yml"),path)
+
 class Routing(unittest.TestCase):
     def test_shared_source_and_unknown_script_fail_conservatively_closed(self):
         for path in ("Cargo.toml","Cargo.lock","node-pin.json","scripts/verify-node-input.py",
@@ -51,6 +54,21 @@ class Routing(unittest.TestCase):
                      "scripts/windows-gpu-telemetry.ps1","scripts/private-windows-cuda-test-artifact.py",
                      "scripts/receive-private-windows-cuda-test.py",".github/workflows/native-windows-cuda.yml"):
             self.assertEqual(route(path),(False,True,False),path)
+    def test_windows_runtime_acceptance_controls_do_not_recompile(self):
+        for path in ("acceptance/windows/test-native-windows-gpu-pilot.py",
+                     "acceptance/windows/windows-gpu-evidence.py",
+                     "acceptance/windows/windows-gpu-identity.py",
+                     "acceptance/windows/test-windows-gpu-evidence.py",
+                     "acceptance/windows/test-windows-gpu-identity.py",
+                     "acceptance/windows/test-native-windows-gpu-pilot-controls.py",
+                     ".github/workflows/windows-gpu-acceptance-controls.yml"):
+            self.assertEqual(route(path),(False,False,False),path)
+            self.assertTrue(controls(path),path)
+        for path in ("scripts/test-runtime-resilience.py","scripts/test-gpu-acceptance.py",
+                     "scripts/windows-gpu-telemetry.ps1","scripts/test-windows-gpu-telemetry.ps1"):
+            self.assertTrue(controls(path),path)
+        self.assertFalse(controls("docs/readme.md"))
+        self.assertFalse(controls("Cargo.toml"))
     def test_unknown_exclude_never_present(self):
         for name in NAMES:
             for pattern in paths(name):

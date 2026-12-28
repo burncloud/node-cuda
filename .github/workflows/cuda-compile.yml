@@ -29,6 +29,7 @@ on:
       - '!scripts/windows-native-build-tools.ps1'
       - '!.github/workflows/native-windows-cuda.yml'
       - '!.github/workflows/linux-sm86-experimental.yml'
+      - '!.github/workflows/windows-gpu-acceptance-controls.yml'
   pull_request:
     paths:
       - 'Cargo.toml'
@@ -51,6 +52,7 @@ on:
       - '!scripts/windows-native-build-tools.ps1'
       - '!.github/workflows/native-windows-cuda.yml'
       - '!.github/workflows/linux-sm86-experimental.yml'
+      - '!.github/workflows/windows-gpu-acceptance-controls.yml'
 permissions:
   contents: read
   actions: read
