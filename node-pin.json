@@ -1,10 +1,10 @@
 {
   "schema": 1,
   "repository": "burncloud/node",
-  "commit": "77a0f41b28a84427fe191cfb09230aa64890d5e7",
-  "tree": "88d51e291f8686a21ce25d218ea3d69d7ed63d0b",
-  "cargo_toml_sha256": "d8340dca9d9b3e16494bee7167149b372cbe98b9b75c29926f19592270528d11",
-  "cargo_lock_sha256": "94edc33b6bf56c56461788d94eeb59b52cd035986fe126fd8a4fce93a92d8ee1",
+  "commit": "0363b53da31aaad210262f1f19582506a32d3b86",
+  "tree": "a1a54950c0e72818feb1505152e53dd5ca5abcb1",
+  "cargo_toml_sha256": "4afa5e6a03488e2fb13f823018f729670acc39f9b02d162dcf66b1a6b269ee73",
+  "cargo_lock_sha256": "8330a85a20f3327ee347d253c42097f919126cb443090abd3196aa9781d5f3c2",
   "shared_inputs": {
     "THIRD-PARTY-NOTICES.txt": "711a2bd9b1db996a510f585396635d3615b75456b14b7b368818fee5d9a6b001",
     "WINDOWS-THIRD-PARTY-NOTICES.txt": "ec290470e0612749de112c9c73f5955c3165a0e28b1d381e149838c30c5e328b",
